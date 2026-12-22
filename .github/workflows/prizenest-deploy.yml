@@ -1,0 +1,97 @@
+name: PrizeNest deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Extract uploaded zip into main
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f prizenest-deploy.zip ]; then
+            rm -rf .prizenest-extract
+            mkdir -p .prizenest-extract
+            unzip -q prizenest-deploy.zip -d .prizenest-extract
+            echo "Zip contents:"
+            find .prizenest-extract -maxdepth 4 -print | sort | head -n 300
+            src=".prizenest-extract"
+            entries=()
+            while IFS= read -r -d '' entry; do entries+=("$entry"); done < <(find .prizenest-extract -mindepth 1 -maxdepth 1 -print0)
+            if [ "${#entries[@]}" -eq 1 ] && [ -d "${entries[0]}" ]; then
+              src="${entries[0]}"
+            fi
+            find . -mindepth 1 -maxdepth 1 ! -name .git ! -name .github ! -name prizenest-deploy.zip ! -name .prizenest-extract -exec rm -rf {} +
+            cp -a "$src"/. ./
+            rm -rf .prizenest-extract prizenest-deploy.zip
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A
+            if ! git diff --cached --quiet; then
+              git commit -m "Deploy PrizeNest unified build [skip ci]"
+              git push origin HEAD:main
+            fi
+          else
+            echo "No prizenest-deploy.zip present; deploying current main contents."
+          fi
+
+      - name: Build if needed
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f package.json ] && [ ! -f index.html ] && [ ! -f dist/index.html ] && [ ! -f build/index.html ] && [ ! -f out/index.html ] && [ ! -f public/index.html ]; then
+            if node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts.build ? 0 : 1)"; then
+              if [ -f package-lock.json ]; then npm ci; else npm install; fi
+              npm run build
+            fi
+          fi
+
+      - name: Find site directory
+        id: site
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os
+          candidates = []
+          for root, dirs, files in os.walk('.'):
+              dirs[:] = [d for d in dirs if d not in {'.git', '.github', 'node_modules'}]
+              if 'index.html' in files:
+                  depth = 0 if root == '.' else root.count(os.sep)
+                  candidates.append((depth, root))
+          candidates.sort()
+          path = candidates[0][1] if candidates else '.'
+          print(f'Site directory: {path}')
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as fh:
+              fh.write(f'path={path}\n')
+          PY
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ steps.site.outputs.path }}
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
