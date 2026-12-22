@@ -1,0 +1,27 @@
+{
+  "description": "PrizeNest \u2014 Private Bounty & Grant Payout Workbench for BNB Chain (AnomaPay primary). Real WASM identity/batch/vault; settlement awaits Heliax credentials.",
+  "engines": {
+    "node": ">=22"
+  },
+  "name": "prizenest",
+  "private": true,
+  "scripts": {
+    "demo": "node examples/demo.js",
+    "demo:identity": "node examples/anoma-identity.mjs",
+    "serve": "node src/server.js",
+    "serve:static": "python3 -m http.server 8080 --directory dist",
+    "test": "node --test test/core.test.js test/anoma-identity.test.mjs test/server.test.js test/workbench.test.mjs",
+    "build": "vite build",
+    "dev": "vite",
+    "preview": "vite preview"
+  },
+  "version": "0.1.0",
+  "dependencies": {
+    "@anomaorg/anoma-app-sdk": "2.0.1",
+    "viem": "2.58.15",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "vite": "^8.4.5"
+  }
+}

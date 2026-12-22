@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>VeilIntent — Private Payments &amp; Confidential Agent Intents</title>
-<meta name="description" content="One intent layer for private payments (AnomaPay track) and confidential AI-agent intents (NEAR Intents track). Commitment + selective disclosure, solver quotes, mock settlement clearly labelled.">
+<title>PrizeNest — Private Bounty &amp; Grant Payout Workbench</title>
+<meta name="description" content="PrizeNest: plan private bounty and grant payout batches locally, check a mock vault, estimate fees, commit payout intents with selective disclosure, and mock-settle. Live panels are dry-run/read-only; no real funds, wallet, or secrets.">
 <style>
   :root{--bg:#0b0f17;--card:#121a28;--line:#22304a;--text:#e8eef7;--muted:#93a4bd;--accent:#f0b90b;--accent2:#4cc2ff;--ok:#3ddc97;--bad:#ff6b6b;--radius:14px}
   *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:radial-gradient(1000px 500px at 80% -10%,#1b2a44,var(--bg));color:var(--text)}
@@ -12,6 +12,10 @@
   h1{font-size:2.2rem;margin:.2em 0} h2{font-size:1.15rem;margin:0 0 12px} p{color:var(--muted);line-height:1.55}
   .badge{display:inline-block;padding:3px 10px;border:1px solid var(--line);border-radius:999px;font-size:.78rem;color:var(--accent);margin-right:6px}
   .badge.blue{color:var(--accent2)} .badge.mock{color:#111;background:var(--accent);font-weight:700;border-color:var(--accent)}
+  .badge.live{color:#111;background:var(--ok);font-weight:700;border-color:var(--ok)}
+  .badge.invite{color:#fff;background:#b3261e;font-weight:700;border-color:#b3261e}
+  .warn{border:1px solid var(--accent);border-radius:10px;padding:12px;margin-top:12px;color:var(--text);line-height:1.55}
+  .warn b{color:var(--accent)}
   .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px} @media(max-width:820px){.grid{grid-template-columns:1fr}}
   .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px;margin-top:16px}
   label{display:block;font-size:.85rem;color:var(--muted);margin:10px 0 4px}
@@ -31,79 +35,227 @@
   .step b{display:block;color:var(--text);margin-bottom:3px}.step.done{border-color:var(--ok)}.step.done b{color:var(--ok)}
   .quote{display:flex;justify-content:space-between;align-items:center;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:8px}
   .quote button{margin:0;padding:8px 12px}.ok{color:var(--ok)}.bad{color:var(--bad)} small{color:var(--muted)}
+  :focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
+  .err{color:var(--bad);min-height:1.2em}
   footer{margin-top:28px;font-size:.85rem;color:var(--muted)}
+  input,select{font-size:16px;min-height:44px} button{min-height:44px}
+  .quote{flex-wrap:wrap;gap:8px}
+  .metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}
+  .metric{border:1px solid var(--line);border-radius:10px;padding:10px;min-width:0}
+  .metric b{display:block;font-size:1.05rem;overflow-wrap:anywhere}.metric span{font-size:.78rem;color:var(--muted)}
+  .batch-row{display:grid;grid-template-columns:1.2fr 1.1fr .75fr .7fr auto;gap:8px;align-items:end;margin-top:8px}
+  .batch-row label{margin-top:0}.batch-row button{margin:0}
+  .boundary{border:1px solid var(--accent2);border-radius:10px;padding:12px;margin-top:14px;line-height:1.55}
+  .boundary b{color:var(--accent2)}
+  @media(max-width:820px){.metrics{grid-template-columns:1fr 1fr}.batch-row{grid-template-columns:1fr 1fr}
+    .batch-row .remove{grid-column:1/-1;width:100%}}
+  @media(max-width:560px){main{padding:20px 12px 48px}h1{font-size:1.65rem}.row{grid-template-columns:1fr}
+    .card{padding:14px}.tabs button{width:100%;margin:0 0 8px}.quote button{width:100%}
+    .metrics{grid-template-columns:1fr}.batch-row{grid-template-columns:1fr}.step{min-width:100%}}
 </style>
 </head>
 <body>
 <main>
-  <span class="badge">BNB Chain Privacy Hackathon</span><span class="badge">AnomaPay track · $10k</span><span class="badge blue">NEAR Intents track · $10k</span><span class="badge mock">MOCK SETTLEMENT — NO REAL FUNDS</span>
-  <h1>VeilIntent</h1>
+  <span class="badge">BNB Chain Privacy Hackathon</span><span class="badge">Private bounty payouts</span><span class="badge blue">Grant payouts</span><span class="badge mock">MOCK SETTLEMENT — NO REAL FUNDS</span>
+  <h1>PrizeNest</h1>
+  <p><strong style="color:var(--text)">Private Bounty &amp; Grant Payout Workbench</strong></p>
   <p><strong style="color:var(--text)">State what you want. Reveal only what you choose.</strong>
-  One intent layer for <em>private payments</em> and <em>confidential AI-agent intents</em>:
-  every field is committed with its own salted hash, you selectively disclose only the fields
-  you pick, solvers quote against the commitment, and settlement is mock-labelled until real
-  AnomaPay / NEAR Intents credentials are plugged into the adapters.</p>
+  Plan a payout batch, check it against a mock vault, estimate fees, then commit each payout
+  intent with per-field salted hashes and disclose only the fields you pick. Solvers quote
+  against the commitment and settlement stays mock-labelled until real AnomaPay / NEAR Intents
+  credentials are plugged into the adapters server-side.</p>
+  <div class="boundary"><b>Honest boundary:</b> the batch planner, vault, and estimator below run
+  <strong>locally in this page</strong> and move nothing. There is no wallet connection, deposit
+  address, signing, or real payout here. <strong>Never paste a seed phrase, private key, API key,
+  or password into this page</strong> — it never asks for one. The only live panels are the NEAR
+  dry quote and BSC read-only inspection further down, via the local server proxy.</div>
+
+  <section class="card" id="wasmPanel" hidden>
+    <h2>Real AnomaPay WASM identity <span class="badge live">LIVE LOCAL WASM</span></h2>
+    <p id="wasmStatus" aria-live="polite">Loading real WASM…</p>
+    <p>Throwaway Pay Address (in-memory only, nothing stored):</p>
+    <pre id="wasmPayAddress">—</pre>
+    <label for="csvInput">Batch CSV — payAddress,amount,asset,label (validated with real SDK, duplicates detected)</label>
+    <textarea id="csvInput" rows="5" style="width:100%;padding:10px;border-radius:9px;border:1px solid var(--line);background:#0d1420;color:var(--text)" placeholder="payAddress,amount,asset,label"></textarea>
+    <button id="csvValidateBtn" type="button">Validate batch locally</button>
+    <pre id="csvOut" aria-live="polite">No batch validated yet. Settlement awaits Heliax credentials — zero fake tx hashes.</pre>
+  </section>
 
   <div class="steps" id="steps">
-    <div class="step" data-s="1"><b>1 · Create intent</b>Payment or agent goal</div>
-    <div class="step" data-s="2"><b>2 · Public view</b>Commitment + disclosed only</div>
-    <div class="step" data-s="3"><b>3 · Solver quotes</b>Bound to commitment</div>
+    <div class="step" data-s="1"><b>1 · Plan batch</b>Recipients, campaigns, amounts</div>
+    <div class="step" data-s="2"><b>2 · Vault + fees</b>Mock coverage &amp; estimate</div>
+    <div class="step" data-s="3"><b>3 · Commit intent</b>Disclose only what you pick</div>
     <div class="step" data-s="4"><b>4 · Mock settle</b>Receipt + nullifier</div>
+  </div>
+
+
+  <section class="card" aria-labelledby="batchH">
+    <h2 id="batchH">1 · Batch planner <span class="badge blue">LOCAL ONLY</span></h2>
+    <p>Draft bounty/grant payouts by <strong style="color:var(--text)">alias, not identity</strong>.
+    Rows stay in this browser tab — nothing is uploaded, saved, or paid. Use aliases here; keep real
+    recipient details in your own records.</p>
+    <div id="batchRows"></div>
+    <button class="secondary" onclick="addPayout()">+ Add payout</button>
+    <button class="secondary" id="copyBatchBtn" onclick="copyBatch()">Copy batch plan JSON</button>
+    <p class="err" id="batchErr" role="alert"></p>
+    <div class="metrics">
+      <div class="metric"><span>Payouts</span><b id="mCount">—</b></div>
+      <div class="metric"><span>Totals by asset</span><b id="mTotals">—</b></div>
+      <div class="metric"><span>Largest payout</span><b id="mLargest">—</b></div>
+      <div class="metric"><span>Batch commitment (SHA-256)</span><b id="mCommit" style="font-size:.72rem">—</b></div>
+    </div>
+    <p><small>The batch commitment hashes the canonical plan above, so a reviewer can later check the
+    plan was not changed. It is a hash of a draft — not a payment, proof of funds, or on-chain record.</small></p>
+  </section>
+
+  <div class="grid">
+    <section class="card" aria-labelledby="vaultH">
+      <h2 id="vaultH">2 · Vault check <span class="badge mock">MOCK VAULT</span></h2>
+      <p>Type a <em>planned</em> balance to see whether it would cover the batch. This is arithmetic
+      only: no vault contract is read, no balance is verified, and there is nowhere here to deposit.</p>
+      <div class="row">
+        <div><label for="vaultBalance">Planned vault balance</label>
+        <input id="vaultBalance" type="number" value="500" min="0" step="any" oninput="updatePlanner()"></div>
+        <div><label for="vaultAsset">Asset</label><select id="vaultAsset" onchange="updatePlanner()">
+          <option>USDT</option><option>USDC</option><option>BNB</option></select></div>
+      </div>
+      <label for="vaultBuffer">Safety buffer (%)</label>
+      <input id="vaultBuffer" type="number" value="5" min="0" step="any" oninput="updatePlanner()">
+      <div class="metrics" style="grid-template-columns:1fr 1fr">
+        <div class="metric"><span>Batch total (asset)</span><b id="vTotal">—</b></div>
+        <div class="metric"><span>Required incl. buffer</span><b id="vRequired">—</b></div>
+        <div class="metric"><span>Coverage</span><b id="vCoverage">—</b></div>
+        <div class="metric"><span>Surplus / shortfall</span><b id="vGap">—</b></div>
+      </div>
+      <p id="vaultStatus" aria-live="polite"></p>
+    </section>
+
+    <section class="card" aria-labelledby="estH">
+      <h2 id="estH">3 · Fee estimator <span class="badge mock">ESTIMATE ONLY</span></h2>
+      <p>Your assumptions, applied to the vault asset's payouts. Not a solver quote, gas oracle, or
+      price promise — live dry pricing is panel 8, and real fees depend on the eventual rail.</p>
+      <div class="row">
+        <div><label for="feeBps">Service fee (basis points; 100 = 1%)</label>
+        <input id="feeBps" type="number" value="30" min="0" step="any" oninput="updatePlanner()"></div>
+        <div><label for="feeFlat">Flat fee per payout (asset units)</label>
+        <input id="feeFlat" type="number" value="0.10" min="0" step="any" oninput="updatePlanner()"></div>
+      </div>
+      <label for="feeNetwork">Assumed network cost per payout (asset units, paid by payer)</label>
+      <input id="feeNetwork" type="number" value="0.05" min="0" step="any" oninput="updatePlanner()">
+      <div class="metrics" style="grid-template-columns:1fr 1fr">
+        <div class="metric"><span>Gross to recipients</span><b id="eGross">—</b></div>
+        <div class="metric"><span>Service + flat fees</span><b id="eFees">—</b></div>
+        <div class="metric"><span>Net to recipients</span><b id="eNet">—</b></div>
+        <div class="metric"><span>Payer total (gross + network)</span><b id="ePayer">—</b></div>
+      </div>
+      <p><small>Fees are deducted from recipient amounts in this model; network cost is shown on the
+      payer side. Change the assumptions to match the rail you actually settle on.</small></p>
+    </section>
   </div>
 
   <div class="grid">
     <section class="card">
-      <h2>1 · Create a private intent</h2>
+      <h2>4 · Create a private payout intent</h2>
       <div class="tabs">
-        <button id="tabPayment" class="active" onclick="setKind('payment')">💸 Private payment</button>
-        <button id="tabAgent" onclick="setKind('agent')">🤖 Agent intent</button>
+        <button id="tabPayment" class="active" onclick="setKind('payment')">💸 Private payout</button>
+        <button id="tabAgent" onclick="setKind('agent')">🤖 Agent payout intent</button>
       </div>
       <div id="paymentForm">
         <div class="row">
-          <div><label>From (hidden by default)</label><input id="pFrom" value="alice"></div>
-          <div><label>To (hidden by default)</label><input id="pTo" value="bob"></div>
+          <div><label for="pFrom">From — payer / vault alias (hidden by default)</label><input id="pFrom" value="prizenest-vault"></div>
+          <div><label for="pTo">To — recipient alias (hidden by default)</label><input id="pTo" value="winner-1"></div>
         </div>
         <div class="row">
-          <div><label>Amount</label><input id="pAmount" type="number" value="25" min="0" step="any"></div>
-          <div><label>Asset</label><select id="pAsset"><option>USDT</option><option>USDC</option><option>BNB</option></select></div>
+          <div><label for="pAmount">Amount</label><input id="pAmount" type="number" value="250" min="0" step="any"></div>
+          <div><label for="pAsset">Asset</label><select id="pAsset"><option>USDT</option><option>USDC</option><option>BNB</option></select></div>
         </div>
-        <label>Memo (hidden by default)</label><input id="pMemo" value="invoice #7">
+        <label for="pMemo">Campaign / grant memo (hidden by default)</label><input id="pMemo" value="Bounty payout batch #1">
       </div>
       <div id="agentForm" hidden>
-        <label>Agent</label><input id="aAgent" value="agent-1">
-        <label>Goal (hidden by default — strategy stays private)</label><input id="aGoal" value="buy 1h of market data">
+        <label for="aAgent">Agent</label><input id="aAgent" value="agent-1">
+        <label for="aGoal">Goal (hidden by default — strategy stays private)</label><input id="aGoal" value="distribute grant payouts within budget">
         <div class="row">
-          <div><label>Max spend / budget (hidden)</label><input id="aMax" type="number" value="10" min="0" step="any"></div>
-          <div><label>Asset</label><select id="aAsset"><option>USDT</option><option>USDC</option><option>NEAR</option></select></div>
+          <div><label for="aMax">Max spend / budget (hidden)</label><input id="aMax" type="number" value="10" min="0" step="any"></div>
+          <div><label for="aAsset">Asset</label><select id="aAsset"><option>USDT</option><option>USDC</option><option>NEAR</option></select></div>
         </div>
-        <label>Constraints (hidden by default)</label><input id="aConstraints" value="freshness &lt; 60s">
+        <label for="aConstraints">Constraints (hidden by default)</label><input id="aConstraints" value="freshness &lt; 60s">
       </div>
       <label>Selectively disclose these fields publicly:</label>
       <div class="checks" id="discloseChecks"></div>
-      <button onclick="createIntent()">Create intent &amp; commitment</button>
+      <button onclick="createIntent()">Create intent &amp; commitment</button><p class="err" id="formErr" role="alert"></p>
       <p><small>Commitments are computed locally in your browser (WebCrypto SHA-256, per-field salts).
-      Nothing is sent anywhere. This is a commitment scheme, not ZK — real shielded execution
-      belongs to AnomaPay / NEAR Intents via the adapters in the repo.</small></p>
+      Intent fields are never sent anywhere; only the live panels below call this demo's own
+      local server proxy, and only with the quote/inspection inputs shown there. This is a
+      commitment scheme, not ZK — real shielded execution belongs to AnomaPay / NEAR Intents
+      via the adapters in the repo.</small></p>
     </section>
 
     <section class="card">
-      <h2>2 · What the public sees</h2>
+      <h2>5 · What the public sees</h2>
       <pre id="publicView">Create an intent to see its public view…</pre>
-      <button class="secondary" id="proofBtn" onclick="makeProof()" disabled>Generate selective-disclosure proof</button>
+      <button class="secondary" id="copyBtn" onclick="copyPublic()" disabled>Copy public view JSON</button> <button class="secondary" id="proofBtn" onclick="makeProof()" disabled>Generate selective-disclosure proof</button>
       <pre id="proofOut" hidden></pre>
     </section>
   </div>
 
   <section class="card">
-    <h2>3 · Solver quotes <small>(mock solvers — quotes are bound to the intent commitment; over-budget quotes are rejected)</small></h2>
-    <div id="quotes"><p>Create an intent first.</p></div>
+    <h2>6 · Solver quotes <small>(mock solvers — quotes are bound to the intent commitment; over-budget quotes are rejected)</small></h2>
+    <div id="quotes" aria-live="polite"><p>Create an intent first.</p></div>
   </section>
 
   <section class="card">
-    <h2>4 · Settlement receipt <span class="badge mock">MOCK</span></h2>
-    <pre id="receipt">No settlement yet. Accept a quote above.</pre>
+    <h2>7 · Settlement receipt <span class="badge mock">MOCK</span></h2>
+    <pre id="receipt" aria-live="polite">No settlement yet. Accept a quote above.</pre>
     <button class="secondary" id="replayBtn" onclick="tryReplay()" disabled>Try settling again (replay test)</button>
     <p id="replayOut"></p>
+  </section>
+
+  <section class="card">
+    <h2>8 · Live NEAR 1Click dry quote <span class="badge live">LIVE DRY-RUN</span>
+    <span class="badge invite" id="near401Badge" hidden>401 · INVITE-ONLY</span></h2>
+    <p>Real token list and real dry-run pricing from the NEAR Intents 1Click API, fetched through
+    this demo's <strong style="color:var(--text)">local server proxy</strong> (<code>npm run serve</code>).
+    The proxy forces <code>dry:true</code> — no deposit address is ever returned and no swap executes.
+    Any Partner credential lives only in the server environment; it is never sent to, asked for, or
+    stored in this browser page. <span id="nearAuthState"></span></p>
+    <p id="nearTokensStatus" aria-live="polite">Loading live BSC token list via proxy…</p>
+    <div class="row">
+      <div><label for="nearOrigin">Origin token (BSC)</label><select id="nearOrigin"></select></div>
+      <div><label for="nearDest">Destination token (BSC)</label><select id="nearDest"></select></div>
+    </div>
+    <div class="row">
+      <div><label for="nearAmount">Amount (origin token units)</label><input id="nearAmount" type="number" value="10" min="0" step="any"></div>
+      <div><label for="nearConf">Confidentiality</label><select id="nearConf">
+        <option value="public">public — unauthenticated dry quote</option>
+        <option value="basic">basic — confidential, Partner auth required</option>
+        <option value="advanced">advanced — confidential, Partner auth required</option>
+      </select></div>
+    </div>
+    <label for="nearRecipient">Recipient / refund address (dry-run placeholder only — nothing is sent to it)</label>
+    <input id="nearRecipient" value="0x1111111111111111111111111111111111111111">
+    <button id="nearQuoteBtn" onclick="nearDryQuote()" disabled>Get live dry quote</button>
+    <p class="err" id="nearErr" role="alert"></p>
+    <pre id="nearQuoteOut" aria-live="polite">No live quote yet.</pre>
+    <div class="warn" id="privacyWarning"><b>⚠ Privacy warning (exact, NEAR Intents docs):</b>
+    Foreign-to-foreign swaps: confidentiality covers the swap, not the deposit and payout. With
+    `confidentiality` set, the swap itself settles on the NEAR private shard instead of NEAR
+    mainnet. The deposit on the origin chain and the payout on the destination chain are still
+    public transactions. They usually happen close in time and carry similar value, so an observer
+    can often pair them and trace the swap end to end. Don’t present this mode to your users as
+    making deposits and withdrawals unlinkable.
+    <br><small>Source: <a href="https://docs.near-intents.org/integration/distribution-channels/1click-api/quickstart/confidential-swaps" style="color:var(--accent2)">docs.near-intents.org — Confidential Swaps</a></small></div>
+  </section>
+
+  <section class="card">
+    <h2>9 · BSC public RPC inspection <span class="badge live">LIVE · READ-ONLY</span></h2>
+    <p>Live BNB Smart Chain state via a public JSON-RPC endpoint, proxied by the local server with a
+    read-only method allowlist (<code>eth_chainId</code>, <code>eth_blockNumber</code>,
+    <code>eth_gasPrice</code>, latest block, optional balance/code). No wallet, no signing, no transaction.</p>
+    <label for="bscAddress">Optional address to inspect (balance + contract check)</label>
+    <input id="bscAddress" placeholder="0x… (leave empty for chain state only)">
+    <button id="bscBtn" onclick="bscInspect()">Inspect BSC live</button>
+    <p class="err" id="bscErr" role="alert"></p>
+    <pre id="bscOut" aria-live="polite">Not inspected yet.</pre>
   </section>
 
   <section class="card">
@@ -116,14 +268,21 @@
       so this demo ships a plan-only adapter that refuses to fake execution.</p></div>
       <div><h2>NEAR Intents</h2><p>Confidential intents settle on a private shard
       (<code>intents.far</code>); 1Click API supports <code>confidentiality: basic/advanced</code>
-      and free dry-run quotes. <strong style="color:var(--text)">Blocker:</strong> no testnet
-      exists, and the solver relay needs a Partner JWT + KYC/KYB (confidential solvers are
-      allowlisted) — so the adapter builds dry-run quotes only, never a live deposit.</p></div>
+      and free dry-run quotes — panel 8 above runs them live through the local proxy.
+      <strong style="color:var(--text)">Blocker:</strong> no testnet exists; confidential dry
+      quotes return <strong style="color:var(--text)">401 invite-only</strong> without a Partner
+      credential in the server environment, and the solver relay needs a Partner JWT + KYC/KYB
+      (confidential solvers are allowlisted) — so this demo does dry-run quotes only, never a
+      live deposit.</p></div>
     </div>
   </section>
 
-  <footer>VeilIntent prototype · HackQuest handle <strong>nguyenhtet437</strong> · Deadline 15 Jan 2027 23:59 UTC ·
-  No real funds, no gas, no wallet connection. Source + tests in the repo (<code>npm test</code>).</footer>
+  <footer>PrizeNest prototype · HackQuest handle <strong>nguyenhtet437</strong> · Deadline 15 Jan 2027 23:59 UTC ·
+  No real funds, no gas, no wallet connection. Live panels are dry-run/read-only via the local
+  proxy (<code>npm run serve</code>); on a static host without the proxy they report offline instead
+  of faking data. Tests: <code>npm test</code> ·
+  <a href="https://github.com/StrongerMa69/prizenest" style="color:var(--accent2)">Source on GitHub (prototype repo)</a> ·
+  Simulated vs real integration boundary is documented in the repo README.</footer>
 </main>
 
 <script>
@@ -150,34 +309,40 @@ async function createIntent(){
     ?{from:$('pFrom').value.trim(),to:$('pTo').value.trim(),amount:+$('pAmount').value,asset:$('pAsset').value,chain:'BNB Smart Chain',memo:$('pMemo').value}
     :{agent:$('aAgent').value.trim(),goal:$('aGoal').value.trim(),maxSpend:+$('aMax').value,asset:$('aAsset').value,constraints:$('aConstraints').value};
   const limit=kind==='payment'?fields.amount:fields.maxSpend;
-  if(!Object.values(fields).every(v=>v!==''&&v!==undefined)||!(limit>0)){alert('Fill every field; amount/budget must be > 0.');return;}
+  const required=kind==='payment'?[fields.from,fields.to]:[fields.agent,fields.goal];
+  if(!required.every(v=>v&&v.trim())||!(limit>0)||!Number.isFinite(limit)){$('formErr').textContent='Fill the required fields; amount/budget must be a number > 0. Memo/constraints may be empty.';return;}
+  $('formErr').textContent='';
   const disclose=[...document.querySelectorAll('#discloseChecks input:checked')].map(i=>i.value);
   const salts={},fieldCommitments={};
   for(const[f,v]of Object.entries(fields)){salts[f]=salt();
-    fieldCommitments[f]=await sha(canonical(['veilintent/field/v1',f,v,salts[f]]));}
-  const commitment=await sha(canonical(['veilintent/intent/v1',Object.keys(fieldCommitments).sort().map(f=>[f,fieldCommitments[f]])]));
-  intent={id:'vi_'+commitment.slice(0,16),kind,fields,salts,fieldCommitments,commitment,disclose,
+    fieldCommitments[f]=await sha(canonical(['prizenest/field/v1',f,v,salts[f]]));}
+  const commitment=await sha(canonical(['prizenest/intent/v1',Object.keys(fieldCommitments).sort().map(f=>[f,fieldCommitments[f]])]));
+  intent={id:'pn_'+commitment.slice(0,16),kind,fields,salts,fieldCommitments,commitment,disclose,
     status:kind==='agent'?'open':'created',createdAt:new Date().toISOString(),
     expiresAt:new Date(Date.now()+15*60*1000).toISOString()};
   const disclosed={};disclose.forEach(f=>disclosed[f]=fields[f]);
   $('publicView').textContent=JSON.stringify({id:intent.id,kind,commitment,fieldCommitments,disclosed,
     hiddenFields:Object.keys(fields).filter(f=>!disclose.includes(f)),status:intent.status,
     createdAt:intent.createdAt,expiresAt:intent.expiresAt},null,2);
-  $('proofBtn').disabled=false;$('proofOut').hidden=true;$('receipt').textContent='No settlement yet. Accept a quote above.';
-  $('replayBtn').disabled=true;$('replayOut').textContent='';markStep(2);await makeQuotes();
+  $('proofBtn').disabled=false;$('copyBtn').disabled=false;$('proofOut').hidden=true;$('receipt').textContent='No settlement yet. Accept a quote above.';
+  $('replayBtn').disabled=true;$('replayOut').textContent='';markStep(3);await makeQuotes();
 }
+async function copyPublic(){try{await navigator.clipboard.writeText($('publicView').textContent);$('copyBtn').textContent='Copied ✓';setTimeout(()=>$('copyBtn').textContent='Copy public view JSON',1500);}catch(e){$('copyBtn').textContent='Copy failed — select manually';}}
 async function makeProof(){
-  if(!intent)return;const revealed={};
+  if(!intent)return;
+  if(!intent.disclose.length){$('proofOut').hidden=false;
+    $('proofOut').textContent='No fields disclosed — a proof that reveals nothing proves nothing. Tick at least one field above and recreate the intent.';return;}
+  const revealed={};
   for(const f of intent.disclose)revealed[f]={value:intent.fields[f],salt:intent.salts[f]};
   // verify locally against the public field commitments
   let ok=true;for(const[f,r]of Object.entries(revealed))
-    ok=ok&&(await sha(canonical(['veilintent/field/v1',f,r.value,r.salt]))===intent.fieldCommitments[f]);
+    ok=ok&&(await sha(canonical(['prizenest/field/v1',f,r.value,r.salt]))===intent.fieldCommitments[f]);
   $('proofOut').hidden=false;
   $('proofOut').textContent=JSON.stringify({intentId:intent.id,commitment:intent.commitment,revealed,
     verifies:ok,note:'Only disclosed fields are revealed; hidden fields stay behind their commitments.'},null,2);
 }
 async function makeQuotes(){
-  const base=intent.kind==='payment'?intent.fields.amount*0.01:intent.fields.maxSpend*0.8;
+  const base=Math.max(intent.kind==='payment'?intent.fields.amount*0.01:intent.fields.maxSpend*0.8,0.0001);
   const solvers=[{solver:'solver-a',price:+(base).toFixed(4)},{solver:'solver-b',price:+(base*1.25).toFixed(4)},
     {solver:'solver-greedy',price:+(intent.kind==='payment'?intent.fields.amount:intent.fields.maxSpend*1.2).toFixed(4)}];
   quotes=[];let html='';
@@ -195,17 +360,167 @@ async function makeQuotes(){
 let lastReceipt=null;
 async function settle(quoteId){
   const q=quotes.find(x=>x.quoteId===quoteId);if(!q||!intent)return;
-  const nullifier=await sha(canonical(['veilintent/nullifier/v1',intent.commitment,q.quoteId]));
+  const nullifier=await sha(canonical(['prizenest/nullifier/v1',intent.commitment,q.quoteId]));
   if(settledNullifiers.has(nullifier)){$('replayOut').innerHTML='<span class="bad">Replay blocked: nullifier already spent.</span>';return;}
   settledNullifiers.add(nullifier);intent.status='settled-mock';
   lastReceipt={receiptId:'r_'+nullifier.slice(0,16),intentId:intent.id,kind:intent.kind,commitment:intent.commitment,
     nullifier,solver:q.solver,price:q.price,asset:q.asset,status:'settled-mock',settledAt:new Date().toISOString(),
     note:'MOCK settlement — no real funds moved, no chain transaction, no gas spent'};
   $('receipt').textContent=JSON.stringify(lastReceipt,null,2);
-  $('replayBtn').disabled=false;markStep(4);
+  $('replayBtn').disabled=false;document.querySelectorAll('#quotes button').forEach(b=>b.disabled=true);markStep(4);
 }
 async function tryReplay(){if(lastReceipt)await settle(quotes.find(q=>q.solver===lastReceipt.solver)?.quoteId);}
+
+// ---- Live panels: browser -> local server proxy only. No credential ever
+// enters this page; the proxy attaches server-env auth upstream if configured.
+let nearTokens=[];
+const proxyOffline='Proxy offline — live panels need the local server: run `npm run serve` and open http://127.0.0.1:8080 (a static host cannot hold the Partner credential, so nothing is faked here).';
+function fillTokenSelect(sel,preferred){
+  sel.textContent='';
+  for(const t of nearTokens){
+    const o=document.createElement('option');
+    o.value=t.assetId;o.textContent=`${t.symbol} · ${t.blockchain} · $${t.price??'—'}`;
+    o.dataset.decimals=t.decimals;o.dataset.symbol=t.symbol;
+    if(t.symbol===preferred)o.selected=true;
+    sel.appendChild(o);
+  }
+}
+async function loadNearTokens(){
+  if(location.protocol==='file:'){$('nearTokensStatus').textContent=proxyOffline;return;}
+  try{
+    const r=await fetch('/api/near/tokens?blockchain=bsc');
+    const j=await r.json();
+    if(!r.ok)throw new Error(j.message||j.error||('HTTP '+r.status));
+    nearTokens=j.tokens.filter(t=>!String(t.symbol).includes('DEPRECATED'));
+    fillTokenSelect($('nearOrigin'),'NEAR');fillTokenSelect($('nearDest'),'USDC');
+    $('nearTokensStatus').innerHTML=`<span class="ok">● Live:</span> ${j.count} BSC tokens (${j.totalCount} total) from 1Click · fetched ${j.fetchedAt}`;
+    $('nearAuthState').textContent=j.authConfigured
+      ?'Server reports a Partner credential is configured in its environment (value never shown here).'
+      :'Server reports no Partner credential configured — public dry quotes work; basic/advanced will show the 401 invite-only badge.';
+    $('nearQuoteBtn').disabled=false;
+  }catch(e){$('nearTokensStatus').textContent=proxyOffline+' ('+e.message+')';}
+}
+function toSmallestUnit(amount,decimals){
+  const s=String(amount).trim();
+  if(!/^\d+(\.\d+)?$/.test(s))return null;
+  const[whole,frac='']=s.split('.');
+  if(frac.length>decimals)return null;
+  const v=(whole+frac.padEnd(decimals,'0')).replace(/^0+(?=\d)/,'');
+  return v==='0'?null:v;
+}
+async function nearDryQuote(){
+  $('nearErr').textContent='';$('near401Badge').hidden=true;
+  const origin=$('nearOrigin').selectedOptions[0],dest=$('nearDest').selectedOptions[0];
+  if(!origin||!dest){$('nearErr').textContent='Token list not loaded yet.';return;}
+  const amount=toSmallestUnit($('nearAmount').value,+origin.dataset.decimals);
+  if(!amount){$('nearErr').textContent=`Amount must be > 0 with at most ${origin.dataset.decimals} decimal places.`;return;}
+  if(origin.value===dest.value){$('nearErr').textContent='Origin and destination must differ.';return;}
+  $('nearQuoteBtn').disabled=true;$('nearQuoteOut').textContent='Requesting live dry quote via proxy…';
+  try{
+    const r=await fetch('/api/near/quote',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({originAsset:origin.value,destinationAsset:dest.value,amount,
+        recipient:$('nearRecipient').value.trim(),refundTo:$('nearRecipient').value.trim(),
+        confidentiality:$('nearConf').value})});
+    const j=await r.json();
+    if(r.status===401&&j.inviteOnly){
+      $('near401Badge').hidden=false;
+      $('nearQuoteOut').textContent=JSON.stringify({status:401,badge:'401 · invite-only',
+        confidentiality:j.confidentiality,message:j.message,hint:j.hint,dry:true,executes:false},null,2);
+      return;
+    }
+    if(!r.ok)throw new Error((j.message||j.error||('HTTP '+r.status))+(j.details?' — '+j.details.join('; '):''));
+    const q=j.quote||{};
+    $('nearQuoteOut').textContent=JSON.stringify({live:true,dry:true,executes:false,
+      pair:`${origin.dataset.symbol} -> ${dest.dataset.symbol}`,confidentiality:j.request.confidentiality,
+      amountInFormatted:q.amountInFormatted,amountOutFormatted:q.amountOutFormatted,
+      amountOutUsd:q.amountOutUsd,minAmountOut:q.minAmountOut,timeEstimateSeconds:q.timeEstimate,
+      depositAddress:q.depositAddress??null,note:j.note},null,2);
+  }catch(e){$('nearErr').textContent=e.message;$('nearQuoteOut').textContent='No live quote.';}
+  finally{$('nearQuoteBtn').disabled=false;}
+}
+async function bscInspect(){
+  $('bscErr').textContent='';$('bscBtn').disabled=true;$('bscOut').textContent='Inspecting BSC via proxy…';
+  try{
+    const a=$('bscAddress').value.trim();
+    const r=await fetch('/api/bsc/inspect'+(a?'?address='+encodeURIComponent(a):''));
+    const j=await r.json();
+    if(!r.ok)throw new Error(j.error||('HTTP '+r.status));
+    $('bscOut').textContent=JSON.stringify(j,null,2);
+  }catch(e){$('bscErr').textContent=(location.protocol==='file:'?proxyOffline:e.message);$('bscOut').textContent='Not inspected.';}
+  finally{$('bscBtn').disabled=false;}
+}
+
+// ---- PrizeNest batch planner / mock vault / estimator: local arithmetic
+// only. No network, no storage, no wallet, and no secret is ever requested.
+let batch=[
+  {alias:'winner-1',campaign:'Bug bounty',amount:250,asset:'USDT'},
+  {alias:'winner-2',campaign:'Grant milestone',amount:150,asset:'USDT'},
+  {alias:'contributor-3',campaign:'Content contest',amount:50,asset:'USDT'}];
+let batchCommitment='', plannerRun=0;
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=(n,a)=>Number.isFinite(n)?(+n.toFixed(6)).toLocaleString('en-US')+(a?' '+a:''):'—';
+function renderBatch(){
+  $('batchRows').innerHTML=batch.map((r,i)=>`<div class="batch-row">
+    <div><label for="bAlias${i}">Recipient alias</label>
+      <input id="bAlias${i}" value="${esc(r.alias)}" autocomplete="off" oninput="updatePayout(${i},'alias',this.value)"></div>
+    <div><label for="bCampaign${i}">Campaign / grant</label>
+      <input id="bCampaign${i}" value="${esc(r.campaign)}" autocomplete="off" oninput="updatePayout(${i},'campaign',this.value)"></div>
+    <div><label for="bAmount${i}">Amount</label>
+      <input id="bAmount${i}" type="number" min="0" step="any" value="${esc(r.amount)}" oninput="updatePayout(${i},'amount',this.value)"></div>
+    <div><label for="bAsset${i}">Asset</label><select id="bAsset${i}" onchange="updatePayout(${i},'asset',this.value)">
+      ${['USDT','USDC','BNB'].map(a=>`<option ${a===r.asset?'selected':''}>${a}</option>`).join('')}</select></div>
+    <button class="secondary remove" aria-label="Remove payout ${i+1}" onclick="removePayout(${i})" ${batch.length<2?'disabled':''}>Remove</button>
+  </div>`).join('');
+}
+function updatePayout(i,f,v){batch[i][f]=f==='amount'?+v:v;updatePlanner();}
+function addPayout(){batch.push({alias:'winner-'+(batch.length+1),campaign:'',amount:0,asset:$('vaultAsset').value});renderBatch();updatePlanner();}
+function removePayout(i){if(batch.length<2)return;batch.splice(i,1);renderBatch();updatePlanner();}
+async function copyBatch(){
+  const plan={app:'PrizeNest',kind:'payout-batch-plan',mock:true,movesFunds:false,
+    commitment:batchCommitment||null,payouts:batch};
+  try{await navigator.clipboard.writeText(JSON.stringify(plan,null,2));
+    $('copyBatchBtn').textContent='Copied ✓';}
+  catch(e){$('copyBatchBtn').textContent='Copy failed — select manually';}
+  setTimeout(()=>$('copyBatchBtn').textContent='Copy batch plan JSON',1500);
+}
+async function updatePlanner(){
+  const run=++plannerRun;
+  const invalid=batch.some(r=>!String(r.alias).trim()||!(+r.amount>0)||!Number.isFinite(+r.amount));
+  $('batchErr').textContent=invalid?'Every payout needs an alias and an amount > 0. Totals below count valid rows only.':'';
+  const valid=batch.filter(r=>String(r.alias).trim()&&+r.amount>0&&Number.isFinite(+r.amount));
+  const totals={};valid.forEach(r=>totals[r.asset]=(totals[r.asset]||0)+ +r.amount);
+  $('mCount').textContent=valid.length+' / '+batch.length;
+  $('mTotals').textContent=Object.entries(totals).map(([a,n])=>fmt(n,a)).join(' · ')||'—';
+  const largest=valid.reduce((m,r)=>+r.amount>+(m?.amount||0)?r:m,null);
+  $('mLargest').textContent=largest?fmt(+largest.amount,largest.asset):'—';
+  batchCommitment=invalid?'':await sha(canonical(['prizenest/batch/v1',batch]));
+  if(run!==plannerRun)return; // a newer edit superseded this run
+  $('mCommit').textContent=batchCommitment||'fix rows above';
+  // Vault + estimator share the selected asset.
+  const asset=$('vaultAsset').value, rows=valid.filter(r=>r.asset===asset);
+  const total=rows.reduce((sum,r)=>sum+ +r.amount,0);
+  const balance=Math.max(0,+$('vaultBalance').value||0), buffer=Math.max(0,+$('vaultBuffer').value||0);
+  const required=total*(1+buffer/100), gap=balance-required;
+  $('vTotal').textContent=fmt(total,asset);$('vRequired').textContent=fmt(required,asset);
+  $('vCoverage').textContent=required>0?fmt(balance/required*100)+'%':'—';
+  $('vGap').innerHTML=required===0?'—':(gap>=0?`<span class="ok">+${fmt(gap,asset)}</span>`:`<span class="bad">${fmt(gap,asset)}</span>`);
+  $('vaultStatus').innerHTML=required===0?`No ${asset} payouts in the batch yet.`
+    :gap>=0?`<span class="ok">Mock vault covers this batch</span> with the buffer included.`
+    :`<span class="bad">Mock vault is short by ${fmt(-gap,asset)}</span> — add planned balance or trim the batch. Nothing was checked on-chain.`;
+  const bps=Math.max(0,+$('feeBps').value||0), flat=Math.max(0,+$('feeFlat').value||0),
+        network=Math.max(0,+$('feeNetwork').value||0);
+  const fees=total*bps/10000+flat*rows.length;
+  $('eGross').textContent=fmt(total,asset);$('eFees').textContent=fmt(fees,asset);
+  $('eNet').innerHTML=total-fees<0?`<span class="bad">${fmt(total-fees,asset)} (fees exceed gross)</span>`:fmt(total-fees,asset);
+  $('ePayer').textContent=fmt(total+network*rows.length,asset);
+  if(!intent||intent.status!=='settled-mock')markStep(gap>=0&&required>0?2:1);
+}
+
+renderBatch();
+updatePlanner();
 setKind('payment');
+loadNearTokens();
 </script>
+<script type="module" src="/src/browser-main.mjs"></script>
 </body>
 </html>

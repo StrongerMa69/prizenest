@@ -56,8 +56,22 @@ function validateDisclose(disclose, allowed) {
   return [...new Set(disclose)];
 }
 
+function requireFinitePositive(v, name) {
+  if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) {
+    throw new Error(`invalid intent: ${name} must be a finite number > 0`);
+  }
+  return v;
+}
+function requireTimestamp(now) {
+  if (typeof now !== 'number' || !Number.isFinite(now)) {
+    throw new Error('invalid intent: now must be a finite timestamp');
+  }
+  return now;
+}
+
 function buildIntent(kind, fields, { disclose = [], ttlMs = 15 * 60 * 1000, now = Date.now() } = {}) {
-  if (!(ttlMs > 0)) throw new Error('invalid intent: ttlMs must be > 0');
+  requireFinitePositive(ttlMs, 'ttlMs');
+  requireTimestamp(now);
   const salts = {};
   const fieldCommitments = {};
   for (const [field, value] of Object.entries(fields)) {
@@ -138,7 +152,13 @@ function verifyDisclosure(view, proof) {
   try {
     if (!view || !proof || proof.commitment !== view.commitment || proof.intentId !== view.id) return false;
     if (rootCommitment(view.fieldCommitments) !== view.commitment) return false;
-    for (const [field, { value, salt }] of Object.entries(proof.revealed || {})) {
+    // A proof that reveals nothing proves nothing — reject vacuous proofs.
+    if (!proof.revealed || typeof proof.revealed !== 'object' || Array.isArray(proof.revealed)) return false;
+    const entries = Object.entries(proof.revealed);
+    if (entries.length === 0) return false;
+    for (const [field, entry] of entries) {
+      if (!entry || typeof entry !== 'object' || typeof entry.salt !== 'string' || !('value' in entry)) return false;
+      const { value, salt } = entry;
       if (fieldCommitment(field, value, salt) !== view.fieldCommitments[field]) return false;
     }
     return true;
@@ -147,10 +167,14 @@ function verifyDisclosure(view, proof) {
 
 /** Recompute commitments from the private intent (tamper check). */
 function verifyIntent(intent) {
+  try {
+  if (!intent || !intent.fields || !intent.salts || !intent.fieldCommitments) return false;
   for (const [field, value] of Object.entries(intent.fields)) {
     if (fieldCommitment(field, value, intent.salts[field]) !== intent.fieldCommitments[field]) return false;
   }
-  return rootCommitment(intent.fieldCommitments) === intent.commitment;
+  return rootCommitment(intent.fieldCommitments) === intent.commitment
+    && intent.id === 'vi_' + intent.commitment.slice(0, 16);
+  } catch { return false; }
 }
 
 function isExpired(intent, now = Date.now()) {
@@ -172,10 +196,46 @@ function assertLive(intent, now) {
  * Agent intents:   price = fill price (must be <= maxSpend budget).
  * The "signature" is a mock binding hash, NOT a cryptographic solver signature.
  */
+function quoteSignature(q) {
+  return sha256(canonical(['veilintent/mock-quote-sig/v2', q.quoteId, q.intentId, q.commitment,
+    q.solver, q.price, q.asset, q.etaSeconds, q.expiresAt]));
+}
+/** Re-check a quote object against the intent (forged-quote defence). */
+function assertValidQuote(intent, quote, now = Date.now()) {
+  requireTimestamp(now);
+  if (!quote || quote.commitment !== intent.commitment || quote.intentId !== intent.id) {
+    throw new Error('quote does not match intent commitment');
+  }
+  requireString(quote.solver, 'solver');
+  requirePositive(quote.price, 'price');
+  if (intent.kind === 'agent' && quote.price > intent.fields.maxSpend) {
+    throw new Error(`quote over budget: ${quote.price} > maxSpend ${intent.fields.maxSpend}`);
+  }
+  if (intent.kind === 'payment' && quote.price >= intent.fields.amount) {
+    throw new Error(`quote fee must be < amount: ${quote.price} >= ${intent.fields.amount}`);
+  }
+  if (quote.asset !== intent.fields.asset) throw new Error('quote asset does not match intent asset');
+  if (typeof quote.etaSeconds !== 'number' || !Number.isFinite(quote.etaSeconds) || quote.etaSeconds < 0) {
+    throw new Error('invalid quote: etaSeconds must be a finite number >= 0');
+  }
+  if (!Number.isFinite(Date.parse(quote.expiresAt))) throw new Error('invalid quote: expiresAt must be a valid date');
+  // Signature binds quoteId, asset, ETA and expiry too — extending expiresAt,
+  // swapping asset/ETA, or renaming the quote after issuance breaks it.
+  const expectedSig = quoteSignature(quote);
+  if (quote.mockSignature !== expectedSig) throw new Error('quote signature mismatch');
+  if (now > Date.parse(quote.expiresAt)) throw new Error('quote expired');
+}
+
 function createQuote(intent, { solver, price, etaSeconds = 60, ttlMs = 60 * 1000, now = Date.now() } = {}) {
   assertLive(intent, now);
+  requireTimestamp(now);
+  if (intent.status === 'accepted') throw new Error('intent already has an accepted quote');
   requireString(solver, 'solver');
   requirePositive(price, 'price');
+  if (typeof etaSeconds !== 'number' || !Number.isFinite(etaSeconds) || etaSeconds < 0) {
+    throw new Error('invalid quote: etaSeconds must be a finite number >= 0');
+  }
+  requireFinitePositive(ttlMs, 'ttlMs');
   if (intent.kind === 'agent' && price > intent.fields.maxSpend) {
     throw new Error(`quote over budget: ${price} > maxSpend ${intent.fields.maxSpend}`);
   }
@@ -190,9 +250,9 @@ function createQuote(intent, { solver, price, etaSeconds = 60, ttlMs = 60 * 1000
     asset: intent.fields.asset,
     etaSeconds,
     expiresAt: new Date(now + ttlMs).toISOString(),
-    mockSignature: sha256(canonical(['veilintent/mock-quote-sig/v1', intent.commitment, solver, price])),
     note: 'mock solver quote — no real solver, funds, or chain transaction',
   };
+  quote.mockSignature = quoteSignature(quote);
   intent.status = 'quoted';
   intent.events.push({ type: 'quoted', solver, price, at: new Date(now).toISOString() });
   return quote;
@@ -200,11 +260,12 @@ function createQuote(intent, { solver, price, etaSeconds = 60, ttlMs = 60 * 1000
 
 /** Ask several mock solvers and return valid quotes sorted best-first. */
 function requestQuotes(intent, solvers, { now = Date.now() } = {}) {
+  if (!Array.isArray(solvers)) throw new Error('invalid quote request: solvers must be an array');
   const quotes = [];
   const rejected = [];
   for (const s of solvers) {
     try { quotes.push(createQuote(intent, { ...s, now })); }
-    catch (e) { rejected.push({ solver: s.solver, reason: e.message }); }
+    catch (e) { rejected.push({ solver: s && s.solver, reason: e.message }); }
   }
   quotes.sort((a, b) => a.price - b.price);
   return { quotes, rejected };
@@ -212,10 +273,8 @@ function requestQuotes(intent, solvers, { now = Date.now() } = {}) {
 
 function acceptQuote(intent, quote, { now = Date.now() } = {}) {
   assertLive(intent, now);
-  if (!quote || quote.commitment !== intent.commitment || quote.intentId !== intent.id) {
-    throw new Error('quote does not match intent commitment');
-  }
-  if (now > Date.parse(quote.expiresAt)) throw new Error('quote expired');
+  if (intent.status === 'accepted') throw new Error('intent already has an accepted quote');
+  assertValidQuote(intent, quote, now);
   intent.status = 'accepted';
   intent.acceptedQuoteId = quote.quoteId;
   intent.events.push({ type: 'quote-accepted', quoteId: quote.quoteId, solver: quote.solver, at: new Date(now).toISOString() });
@@ -223,7 +282,9 @@ function acceptQuote(intent, quote, { now = Date.now() } = {}) {
 }
 
 function cancelIntent(intent, { now = Date.now() } = {}) {
+  requireTimestamp(now);
   if (intent.status === 'settled-mock') throw new Error('cannot cancel a settled intent');
+  if (intent.status === 'cancelled') return intent; // idempotent
   intent.status = 'cancelled';
   intent.events.push({ type: 'cancelled', at: new Date(now).toISOString() });
   return intent;
@@ -242,6 +303,7 @@ class IntentLedger {
       throw new Error('settle requires an accepted quote for this intent');
     }
     assertLive(intent, now);
+    assertValidQuote(intent, quote, now); // expiry + price + signature re-checked at settle
     const nullifier = sha256(canonical(['veilintent/nullifier/v1', intent.commitment, quote.quoteId]));
     if (this.nullifiers.has(nullifier)) throw new Error('replay blocked: nullifier already spent');
     this.nullifiers.add(nullifier);
@@ -269,6 +331,6 @@ module.exports = {
   PAYMENT_FIELDS, AGENT_FIELDS, STATUSES,
   createPaymentIntent, createAgentIntent,
   publicView, createDisclosure, verifyDisclosure, verifyIntent,
-  createQuote, requestQuotes, acceptQuote, cancelIntent,
+  createQuote, requestQuotes, acceptQuote, cancelIntent, assertValidQuote,
   IntentLedger, isExpired, canonical, sha256,
 };
