@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VeilIntent — Private Payments &amp; Confidential Agent Intents</title>
+<meta name="description" content="One intent layer for private payments (AnomaPay track) and confidential AI-agent intents (NEAR Intents track). Commitment + selective disclosure, solver quotes, mock settlement clearly labelled.">
+<style>
+  :root{--bg:#0b0f17;--card:#121a28;--line:#22304a;--text:#e8eef7;--muted:#93a4bd;--accent:#f0b90b;--accent2:#4cc2ff;--ok:#3ddc97;--bad:#ff6b6b;--radius:14px}
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:radial-gradient(1000px 500px at 80% -10%,#1b2a44,var(--bg));color:var(--text)}
+  main{max-width:1080px;margin:0 auto;padding:28px 18px 60px}
+  h1{font-size:2.2rem;margin:.2em 0} h2{font-size:1.15rem;margin:0 0 12px} p{color:var(--muted);line-height:1.55}
+  .badge{display:inline-block;padding:3px 10px;border:1px solid var(--line);border-radius:999px;font-size:.78rem;color:var(--accent);margin-right:6px}
+  .badge.blue{color:var(--accent2)} .badge.mock{color:#111;background:var(--accent);font-weight:700;border-color:var(--accent)}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px} @media(max-width:820px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px;margin-top:16px}
+  label{display:block;font-size:.85rem;color:var(--muted);margin:10px 0 4px}
+  input,select{width:100%;padding:10px;border-radius:9px;border:1px solid var(--line);background:#0d1420;color:var(--text)}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  button{cursor:pointer;border:0;border-radius:10px;padding:11px 16px;font-weight:650;background:var(--accent);color:#111;margin-top:14px}
+  button.secondary{background:transparent;color:var(--text);border:1px solid var(--line)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .tabs button{background:transparent;color:var(--muted);border:1px solid var(--line);margin-right:8px}
+  .tabs button.active{color:#111;background:var(--accent2);border-color:var(--accent2)}
+  pre{background:#0d1420;border:1px solid var(--line);border-radius:10px;padding:12px;overflow:auto;font-size:.8rem;line-height:1.5;white-space:pre-wrap;word-break:break-all}
+  .checks{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+  .checks label{display:flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:6px 11px;margin:0;color:var(--text)}
+  .checks input{width:auto}
+  .steps{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  .step{flex:1;min-width:130px;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:.82rem;color:var(--muted)}
+  .step b{display:block;color:var(--text);margin-bottom:3px}.step.done{border-color:var(--ok)}.step.done b{color:var(--ok)}
+  .quote{display:flex;justify-content:space-between;align-items:center;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:8px}
+  .quote button{margin:0;padding:8px 12px}.ok{color:var(--ok)}.bad{color:var(--bad)} small{color:var(--muted)}
+  footer{margin-top:28px;font-size:.85rem;color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+  <span class="badge">BNB Chain Privacy Hackathon</span><span class="badge">AnomaPay track · $10k</span><span class="badge blue">NEAR Intents track · $10k</span><span class="badge mock">MOCK SETTLEMENT — NO REAL FUNDS</span>
+  <h1>VeilIntent</h1>
+  <p><strong style="color:var(--text)">State what you want. Reveal only what you choose.</strong>
+  One intent layer for <em>private payments</em> and <em>confidential AI-agent intents</em>:
+  every field is committed with its own salted hash, you selectively disclose only the fields
+  you pick, solvers quote against the commitment, and settlement is mock-labelled until real
+  AnomaPay / NEAR Intents credentials are plugged into the adapters.</p>
+
+  <div class="steps" id="steps">
+    <div class="step" data-s="1"><b>1 · Create intent</b>Payment or agent goal</div>
+    <div class="step" data-s="2"><b>2 · Public view</b>Commitment + disclosed only</div>
+    <div class="step" data-s="3"><b>3 · Solver quotes</b>Bound to commitment</div>
+    <div class="step" data-s="4"><b>4 · Mock settle</b>Receipt + nullifier</div>
+  </div>
+
+  <div class="grid">
+    <section class="card">
+      <h2>1 · Create a private intent</h2>
+      <div class="tabs">
+        <button id="tabPayment" class="active" onclick="setKind('payment')">💸 Private payment</button>
+        <button id="tabAgent" onclick="setKind('agent')">🤖 Agent intent</button>
+      </div>
+      <div id="paymentForm">
+        <div class="row">
+          <div><label>From (hidden by default)</label><input id="pFrom" value="alice"></div>
+          <div><label>To (hidden by default)</label><input id="pTo" value="bob"></div>
+        </div>
+        <div class="row">
+          <div><label>Amount</label><input id="pAmount" type="number" value="25" min="0" step="any"></div>
+          <div><label>Asset</label><select id="pAsset"><option>USDT</option><option>USDC</option><option>BNB</option></select></div>
+        </div>
+        <label>Memo (hidden by default)</label><input id="pMemo" value="invoice #7">
+      </div>
+      <div id="agentForm" hidden>
+        <label>Agent</label><input id="aAgent" value="agent-1">
+        <label>Goal (hidden by default — strategy stays private)</label><input id="aGoal" value="buy 1h of market data">
+        <div class="row">
+          <div><label>Max spend / budget (hidden)</label><input id="aMax" type="number" value="10" min="0" step="any"></div>
+          <div><label>Asset</label><select id="aAsset"><option>USDT</option><option>USDC</option><option>NEAR</option></select></div>
+        </div>
+        <label>Constraints (hidden by default)</label><input id="aConstraints" value="freshness &lt; 60s">
+      </div>
+      <label>Selectively disclose these fields publicly:</label>
+      <div class="checks" id="discloseChecks"></div>
+      <button onclick="createIntent()">Create intent &amp; commitment</button>
+      <p><small>Commitments are computed locally in your browser (WebCrypto SHA-256, per-field salts).
+      Nothing is sent anywhere. This is a commitment scheme, not ZK — real shielded execution
+      belongs to AnomaPay / NEAR Intents via the adapters in the repo.</small></p>
+    </section>
+
+    <section class="card">
+      <h2>2 · What the public sees</h2>
+      <pre id="publicView">Create an intent to see its public view…</pre>
+      <button class="secondary" id="proofBtn" onclick="makeProof()" disabled>Generate selective-disclosure proof</button>
+      <pre id="proofOut" hidden></pre>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>3 · Solver quotes <small>(mock solvers — quotes are bound to the intent commitment; over-budget quotes are rejected)</small></h2>
+    <div id="quotes"><p>Create an intent first.</p></div>
+  </section>
+
+  <section class="card">
+    <h2>4 · Settlement receipt <span class="badge mock">MOCK</span></h2>
+    <pre id="receipt">No settlement yet. Accept a quote above.</pre>
+    <button class="secondary" id="replayBtn" onclick="tryReplay()" disabled>Try settling again (replay test)</button>
+    <p id="replayOut"></p>
+  </section>
+
+  <section class="card">
+    <h2>Real integration status (honest)</h2>
+    <div class="grid">
+      <div><h2>AnomaPay</h2><p>Shielded ERC-20 pool live on BNB Smart Chain; SDK
+      <code>@anomaorg/anoma-app-sdk</code> (passkey keyring → Pay Address → mint → shielded
+      transfer → burn). <strong style="color:var(--text)">Blocker:</strong> backend / indexer /
+      Envio access needs Heliax-issued credentials, and live transfers spend mainnet funds —
+      so this demo ships a plan-only adapter that refuses to fake execution.</p></div>
+      <div><h2>NEAR Intents</h2><p>Confidential intents settle on a private shard
+      (<code>intents.far</code>); 1Click API supports <code>confidentiality: basic/advanced</code>
+      and free dry-run quotes. <strong style="color:var(--text)">Blocker:</strong> no testnet
+      exists, and the solver relay needs a Partner JWT + KYC/KYB (confidential solvers are
+      allowlisted) — so the adapter builds dry-run quotes only, never a live deposit.</p></div>
+    </div>
+  </section>
+
+  <footer>VeilIntent prototype · HackQuest handle <strong>nguyenhtet437</strong> · Deadline 15 Jan 2027 23:59 UTC ·
+  No real funds, no gas, no wallet connection. Source + tests in the repo (<code>npm test</code>).</footer>
+</main>
+
+<script>
+'use strict';
+let kind='payment', intent=null, quotes=[], settledNullifiers=new Set();
+const $=id=>document.getElementById(id);
+const FIELDS={payment:['from','to','amount','asset','chain','memo'],agent:['agent','goal','maxSpend','asset','constraints']};
+const DEFAULT_DISCLOSE={payment:['amount','asset'],agent:['asset']};
+
+function setKind(k){kind=k;$('tabPayment').classList.toggle('active',k==='payment');$('tabAgent').classList.toggle('active',k==='agent');
+  $('paymentForm').hidden=k!=='payment';$('agentForm').hidden=k!=='agent';renderChecks();}
+function renderChecks(){$('discloseChecks').innerHTML=FIELDS[kind].map(f=>
+  `<label><input type="checkbox" value="${f}" ${DEFAULT_DISCLOSE[kind].includes(f)?'checked':''}> ${f}</label>`).join('');}
+function canonical(v){if(v===null||typeof v!=='object')return JSON.stringify(v);
+  if(Array.isArray(v))return '['+v.map(canonical).join(',')+']';
+  return '{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+canonical(v[k])).join(',')+'}';}
+async function sha(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));
+  return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');}
+const salt=()=>[...crypto.getRandomValues(new Uint8Array(16))].map(x=>x.toString(16).padStart(2,'0')).join('');
+function markStep(n){document.querySelectorAll('.step').forEach(el=>el.classList.toggle('done',+el.dataset.s<=n));}
+
+async function createIntent(){
+  const fields=kind==='payment'
+    ?{from:$('pFrom').value.trim(),to:$('pTo').value.trim(),amount:+$('pAmount').value,asset:$('pAsset').value,chain:'BNB Smart Chain',memo:$('pMemo').value}
+    :{agent:$('aAgent').value.trim(),goal:$('aGoal').value.trim(),maxSpend:+$('aMax').value,asset:$('aAsset').value,constraints:$('aConstraints').value};
+  const limit=kind==='payment'?fields.amount:fields.maxSpend;
+  if(!Object.values(fields).every(v=>v!==''&&v!==undefined)||!(limit>0)){alert('Fill every field; amount/budget must be > 0.');return;}
+  const disclose=[...document.querySelectorAll('#discloseChecks input:checked')].map(i=>i.value);
+  const salts={},fieldCommitments={};
+  for(const[f,v]of Object.entries(fields)){salts[f]=salt();
+    fieldCommitments[f]=await sha(canonical(['veilintent/field/v1',f,v,salts[f]]));}
+  const commitment=await sha(canonical(['veilintent/intent/v1',Object.keys(fieldCommitments).sort().map(f=>[f,fieldCommitments[f]])]));
+  intent={id:'vi_'+commitment.slice(0,16),kind,fields,salts,fieldCommitments,commitment,disclose,
+    status:kind==='agent'?'open':'created',createdAt:new Date().toISOString(),
+    expiresAt:new Date(Date.now()+15*60*1000).toISOString()};
+  const disclosed={};disclose.forEach(f=>disclosed[f]=fields[f]);
+  $('publicView').textContent=JSON.stringify({id:intent.id,kind,commitment,fieldCommitments,disclosed,
+    hiddenFields:Object.keys(fields).filter(f=>!disclose.includes(f)),status:intent.status,
+    createdAt:intent.createdAt,expiresAt:intent.expiresAt},null,2);
+  $('proofBtn').disabled=false;$('proofOut').hidden=true;$('receipt').textContent='No settlement yet. Accept a quote above.';
+  $('replayBtn').disabled=true;$('replayOut').textContent='';markStep(2);await makeQuotes();
+}
+async function makeProof(){
+  if(!intent)return;const revealed={};
+  for(const f of intent.disclose)revealed[f]={value:intent.fields[f],salt:intent.salts[f]};
+  // verify locally against the public field commitments
+  let ok=true;for(const[f,r]of Object.entries(revealed))
+    ok=ok&&(await sha(canonical(['veilintent/field/v1',f,r.value,r.salt]))===intent.fieldCommitments[f]);
+  $('proofOut').hidden=false;
+  $('proofOut').textContent=JSON.stringify({intentId:intent.id,commitment:intent.commitment,revealed,
+    verifies:ok,note:'Only disclosed fields are revealed; hidden fields stay behind their commitments.'},null,2);
+}
+async function makeQuotes(){
+  const base=intent.kind==='payment'?intent.fields.amount*0.01:intent.fields.maxSpend*0.8;
+  const solvers=[{solver:'solver-a',price:+(base).toFixed(4)},{solver:'solver-b',price:+(base*1.25).toFixed(4)},
+    {solver:'solver-greedy',price:+(intent.kind==='payment'?intent.fields.amount:intent.fields.maxSpend*1.2).toFixed(4)}];
+  quotes=[];let html='';
+  for(const s of solvers){
+    const over=intent.kind==='agent'?s.price>intent.fields.maxSpend:s.price>=intent.fields.amount;
+    if(over){html+=`<div class="quote"><span>❌ <b>${s.solver}</b> — ${s.price} ${intent.fields.asset}</span><span class="bad">rejected: ${intent.kind==='agent'?'over budget':'fee ≥ amount'}</span></div>`;continue;}
+    const q={quoteId:'q_'+(await sha(canonical([intent.commitment,s.solver,s.price]))).slice(0,16),
+      commitment:intent.commitment,...s,asset:intent.fields.asset,etaSeconds:60};
+    quotes.push(q);
+    html+=`<div class="quote"><span>✅ <b>${q.solver}</b> — ${q.price} ${q.asset} · ETA ${q.etaSeconds}s · <small>${q.quoteId}</small></span>
+      <button onclick="settle('${q.quoteId}')">Accept &amp; mock-settle</button></div>`;
+  }
+  $('quotes').innerHTML=html;markStep(3);
+}
+let lastReceipt=null;
+async function settle(quoteId){
+  const q=quotes.find(x=>x.quoteId===quoteId);if(!q||!intent)return;
+  const nullifier=await sha(canonical(['veilintent/nullifier/v1',intent.commitment,q.quoteId]));
+  if(settledNullifiers.has(nullifier)){$('replayOut').innerHTML='<span class="bad">Replay blocked: nullifier already spent.</span>';return;}
+  settledNullifiers.add(nullifier);intent.status='settled-mock';
+  lastReceipt={receiptId:'r_'+nullifier.slice(0,16),intentId:intent.id,kind:intent.kind,commitment:intent.commitment,
+    nullifier,solver:q.solver,price:q.price,asset:q.asset,status:'settled-mock',settledAt:new Date().toISOString(),
+    note:'MOCK settlement — no real funds moved, no chain transaction, no gas spent'};
+  $('receipt').textContent=JSON.stringify(lastReceipt,null,2);
+  $('replayBtn').disabled=false;markStep(4);
+}
+async function tryReplay(){if(lastReceipt)await settle(quotes.find(q=>q.solver===lastReceipt.solver)?.quoteId);}
+setKind('payment');
+</script>
+</body>
+</html>
