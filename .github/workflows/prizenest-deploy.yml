@@ -11,7 +11,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: prizenest-pages
   cancel-in-progress: false
 
 jobs:
@@ -40,8 +40,14 @@ jobs:
             if [ "${#entries[@]}" -eq 1 ] && [ -d "${entries[0]}" ]; then
               src="${entries[0]}"
             fi
+            if [ -d "$src/.github" ]; then
+              echo "Bundled .github files (not pushed by Actions token):"
+              find "$src/.github" -type f -print -exec cat {} \;
+            fi
             find . -mindepth 1 -maxdepth 1 ! -name .git ! -name .github ! -name prizenest-deploy.zip ! -name .prizenest-extract -exec rm -rf {} +
             cp -a "$src"/. ./
+            rm -rf .github
+            git checkout HEAD -- .github
             rm -rf .prizenest-extract prizenest-deploy.zip
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -58,7 +64,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ -f package.json ] && [ ! -f index.html ] && [ ! -f dist/index.html ] && [ ! -f build/index.html ] && [ ! -f out/index.html ] && [ ! -f public/index.html ]; then
+          if [ -f package.json ] && [ ! -f dist/index.html ] && [ ! -f build/index.html ] && [ ! -f out/index.html ]; then
             if node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts.build ? 0 : 1)"; then
               if [ -f package-lock.json ]; then npm ci; else npm install; fi
               npm run build
@@ -71,14 +77,11 @@ jobs:
         run: |
           python3 - <<'PY'
           import os
-          candidates = []
-          for root, dirs, files in os.walk('.'):
-              dirs[:] = [d for d in dirs if d not in {'.git', '.github', 'node_modules'}]
-              if 'index.html' in files:
-                  depth = 0 if root == '.' else root.count(os.sep)
-                  candidates.append((depth, root))
-          candidates.sort()
-          path = candidates[0][1] if candidates else '.'
+          path = '.'
+          for candidate in ('dist', 'build', 'out', 'public', '.'):
+              if os.path.isfile(os.path.join(candidate, 'index.html')):
+                  path = candidate
+                  break
           print(f'Site directory: {path}')
           with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as fh:
               fh.write(f'path={path}\n')
